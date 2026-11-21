@@ -2,6 +2,7 @@ import {
   collection,
   collectionGroup,
   doc,
+  deleteDoc,
   getDoc,
   getDocs,
   onSnapshot,
@@ -9,6 +10,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -161,6 +163,92 @@ export const repository = {
     const stopPlanner = onSnapshot(plannerRef(teamId, plannerId), (snapshot) => { planner = snapshot.exists() ? plannerFromDoc(snapshot) : null; emit(); }, onError);
     const stopTasks = onSnapshot(collection(db, 'teams', teamId, 'planners', plannerId, 'tasks'), (snapshot) => { tasks = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })); emit(); }, onError);
     return () => { stopPlanner(); stopTasks(); };
+  },
+
+  subscribeTaskFollows(uid, teamId, plannerId, callback, onError = console.error) {
+    if (!firebaseEnabled) {
+      return listenDemo((data) => Object.values(data.taskFollows || {}).filter((follow) => follow.uid === uid && follow.teamId === teamId && follow.plannerId === plannerId), callback);
+    }
+    return onSnapshot(collection(db, 'users', uid, 'taskFollows'), (snapshot) => {
+      callback(snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))
+        .filter((follow) => follow.teamId === teamId && follow.plannerId === plannerId));
+    }, onError);
+  },
+
+  subscribeFollowedTaskStatuses(uid, callback, onError = console.error) {
+    if (!firebaseEnabled) {
+      return listenDemo((data) => Object.values(data.taskFollows || {}).flatMap((follow) => {
+        const tasks = data.planners[follow.teamId]?.[follow.plannerId]?.tasks || [];
+        const byId = new Map(tasks.map((task) => [task.id, task]));
+        const task = byId.get(follow.taskId);
+        if (!task) return [];
+        const status = task.completed ? 'complete' : task.dependencyIds.some((id) => byId.has(id) && !byId.get(id).completed) ? 'blocked' : 'ready';
+        return [{ ...follow, title: task.title, status }];
+      }), callback);
+    }
+
+    const plannerSnapshots = new Map();
+    let activeFollows = new Map();
+    const emit = () => {
+      const statuses = [];
+      for (const follow of activeFollows.values()) {
+        const group = plannerSnapshots.get(`${follow.teamId}/${follow.plannerId}`);
+        const task = group?.tasks?.get(follow.taskId);
+        if (!task) continue;
+        const status = task.completed ? 'complete' : task.dependencyIds.some((id) => group.tasks.has(id) && !group.tasks.get(id).completed) ? 'blocked' : 'ready';
+        statuses.push({ ...follow, title: task.title, status });
+      }
+      callback(statuses);
+    };
+
+    const stopFollows = onSnapshot(collection(db, 'users', uid, 'taskFollows'), (snapshot) => {
+      activeFollows = new Map(snapshot.docs.map((item) => [item.id, { id: item.id, ...item.data() }]));
+      const requiredPlanners = new Map();
+      for (const follow of activeFollows.values()) {
+        const key = `${follow.teamId}/${follow.plannerId}`;
+        requiredPlanners.set(key, follow);
+      }
+      for (const [key, group] of plannerSnapshots) {
+        if (!requiredPlanners.has(key)) {
+          group.stop();
+          plannerSnapshots.delete(key);
+        }
+      }
+      for (const [key, follow] of requiredPlanners) {
+        if (plannerSnapshots.has(key)) continue;
+        const group = { tasks: null, stop: null };
+        plannerSnapshots.set(key, group);
+        group.stop = onSnapshot(collection(db, 'teams', follow.teamId, 'planners', follow.plannerId, 'tasks'), (taskSnapshot) => {
+          group.tasks = new Map(taskSnapshot.docs.map((item) => [item.id, { id: item.id, ...item.data() }]));
+          emit();
+        }, onError);
+      }
+      emit();
+    }, onError);
+
+    return () => {
+      stopFollows();
+      plannerSnapshots.forEach((group) => group.stop());
+      plannerSnapshots.clear();
+    };
+  },
+
+  async setTaskFollow(uid, teamId, plannerId, taskId, following) {
+    const id = `${teamId}_${plannerId}_${taskId}`;
+    if (!firebaseEnabled) {
+      return mutateDemo((data) => {
+        data.taskFollows ||= {};
+        if (following) data.taskFollows[id] = { id, uid, teamId, plannerId, taskId };
+        else delete data.taskFollows[id];
+      });
+    }
+    if (auth.currentUser?.uid !== uid) throw new Error('Sign in to follow tasks.');
+    const ref = doc(db, 'users', uid, 'taskFollows', id);
+    if (following) {
+      await setDoc(ref, { uid, teamId, plannerId, taskId, createdAt: serverTimestamp() });
+    } else {
+      await deleteDoc(ref);
+    }
   },
 
   async createTeam(name) {

@@ -72,6 +72,18 @@ h1, h2, h3 { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: -.02
 .global-nav a { height: 100%; display: flex; align-items: center; gap: 7px; border-bottom: 2px solid transparent; padding: 0 14px; color: #63707c; text-decoration: none; font-size: .88rem; font-weight: 650; }
 .global-nav a:hover, .global-nav a.active { color: var(--navy); border-bottom-color: var(--teal); }
 .account-area { display: flex; align-items: center; gap: 9px; margin-left: auto; }
+.notification-wrap { position: relative; }
+.notification-button { position: relative; display: grid; place-items: center; }
+.notification-count { position: absolute; top: -3px; right: -4px; min-width: 17px; height: 17px; display: grid; place-items: center; border: 2px solid white; border-radius: 99px; padding: 0 3px; color: white; background: #bd4c3c; font-size: .62rem; font-weight: 750; line-height: 1; }
+.notification-popover { position: absolute; top: calc(100% + 12px); right: 0; z-index: 40; width: min(340px, calc(100vw - 24px)); overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 14px 40px #17273324; }
+.notification-heading { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 13px 15px; color: var(--navy); font-size: .9rem; }
+.notification-heading button { border: 0; padding: 3px; color: #64727d; background: transparent; font-size: .75rem; cursor: pointer; }
+.notification-popover ul { max-height: 360px; overflow-y: auto; margin: 0; padding: 5px; list-style: none; }
+.notification-popover li a { display: flex; flex-direction: column; gap: 4px; border-radius: 8px; padding: 11px 10px; color: var(--ink); text-decoration: none; }
+.notification-popover li a:hover { background: #f2f7f6; }
+.notification-popover li strong { font-size: .85rem; }
+.notification-popover li span, .notification-empty { color: var(--muted); font-size: .76rem; }
+.notification-empty { margin: 0; padding: 17px 15px; }
 .avatar { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: var(--teal); font-weight: 750; }
 .account-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; font-weight: 600; }
 .demo-badge, .readonly-pill { border-radius: 999px; padding: 5px 9px; color: #665126; background: #fff2cf; font-size: .7rem; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; }
@@ -167,6 +179,7 @@ h1, h2, h3 { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: -.02
 .node-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; border-top: 1px solid #e5e9ee; padding-top: 9px; }
 .graph-node-status { color: var(--muted); font-size: .75rem; text-transform: capitalize; }
 .node-complete { display: flex; align-items: center; gap: 5px; font-size: .78rem; }
+.node-follow { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 2px 4px; background: transparent; color: #287464; font-size: .75rem; cursor: pointer; }
 .graph-node .react-flow__handle { width: 11px; height: 11px; border: 2px solid white; background: var(--navy); }
 .react-flow__edge.selected .react-flow__edge-path { stroke: var(--teal); stroke-width: 2.5; }
 .react-flow__edge.critical-edge .react-flow__edge-path { stroke: #c77700; stroke-width: 3; }
@@ -191,8 +204,9 @@ h1, h2, h3 { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: -.02
 .status-dot.ready { background: #45a079; }
 .status-dot.blocked { background: #d59b38; }
 .task-row-copy { min-width: 0; flex: 1; }
-.task-row-copy strong, .task-row-copy small { display: block; }
-.task-row-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-row-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.task-row-copy strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-row-copy small { display: block; }
 .task-row-copy small { margin-top: 5px; color: var(--muted); font-size: .76rem; }
 .task-row-details { border-top: 1px solid #edf0f2; padding: 16px 20px 18px 36px; color: #4f5c67; }
 .task-row-details > p { margin: 0 0 16px; line-height: 1.5; }

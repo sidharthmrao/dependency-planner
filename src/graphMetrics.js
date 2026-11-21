@@ -3,43 +3,30 @@ function taskMap(tasks) {
 }
 
 export function getPriorityRanks(tasks) {
-  const byId = taskMap(tasks);
-  const dependents = new Map(tasks.map((task) => [task.id, []]));
-
-  for (const task of tasks) {
-    for (const dependencyId of task.dependencyIds) {
-      dependents.get(dependencyId)?.push(task.id);
-    }
-  }
-
-  function unfinishedDownstreamCount(id) {
-    const visited = new Set();
-    const pending = [...dependents.get(id)];
-    while (pending.length) {
-      const nextId = pending.pop();
-      if (visited.has(nextId)) continue;
-      visited.add(nextId);
-      pending.push(...(dependents.get(nextId) ?? []));
-    }
-    return [...visited].filter((nextId) => !byId.get(nextId)?.completed).length;
-  }
-
-  const ready = tasks
-    .filter(
-      (task) =>
-        !task.completed &&
-        task.dependencyIds.every((id) => !byId.has(id) || byId.get(id).completed),
-    )
-    .map((task) => ({ id: task.id, downstreamCount: unfinishedDownstreamCount(task.id) }))
-    .sort((a, b) => b.downstreamCount - a.downstreamCount);
-
   const ranks = new Map();
+  const currentPath = getCriticalPath(tasks);
+  if (!currentPath.available) return ranks;
+
+  const byId = taskMap(tasks);
+  const ready = tasks.filter((task) =>
+    !task.completed && task.dependencyIds.every((id) => !byId.has(id) || byId.get(id).completed),
+  );
+  const candidates = ready.map((task) => {
+    const afterCompletion = tasks.map((item) => item.id === task.id ? { ...item, completed: true } : item);
+    const nextPath = getCriticalPath(afterCompletion);
+    return { id: task.id, reduction: currentPath.totalHours - nextPath.totalHours };
+  }).sort((a, b) => b.reduction - a.reduction);
+
   let currentRank = 0;
-  ready.forEach((item, index) => {
-    const previous = ready[index - 1];
-    if (!previous || previous.downstreamCount !== item.downstreamCount) currentRank += 1;
-    ranks.set(item.id, { rank: currentRank, downstreamCount: item.downstreamCount });
+  let previousReduction;
+  candidates.forEach((candidate) => {
+    const tied = previousReduction !== undefined
+      && Math.abs(candidate.reduction - previousReduction) <= 1e-9 * Math.max(1, Math.abs(previousReduction));
+    if (!tied) currentRank += 1;
+    ranks.set(candidate.id, { rank: currentRank, criticalPathReduction: candidate.reduction });
+    previousReduction = candidate.reduction;
   });
+
   return ranks;
 }
 

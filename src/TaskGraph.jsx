@@ -11,6 +11,7 @@ import {
   useNodesState,
   useReactFlow,
 } from '@xyflow/react';
+import { Bell, BellOff } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
 import { wouldCreateCycle } from './tasks.js';
 import { getCriticalPath, getPriorityRanks } from './graphMetrics.js';
@@ -23,9 +24,10 @@ import {
 } from './graph/layout.js';
 
 const EDIT_HEIGHT = 325;
+const formatHours = (hours) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(hours);
 
 function TaskNode({ data }) {
-  const { task, status, priority, critical, editing, readOnly, onEdit, onCancel, onSave, onDelete, onToggleComplete } = data;
+  const { task, status, priority, critical, following, editing, readOnly, onEdit, onCancel, onSave, onDelete, onToggleComplete, onToggleFollow } = data;
 
   function save(event) {
     event.preventDefault();
@@ -64,11 +66,14 @@ function TaskNode({ data }) {
           <p className="graph-node-description" title={task.description || undefined}>{task.description || 'No description'}</p>
           <p className="graph-node-estimate">{task.estimatedHours == null ? 'No estimate' : `Estimate: ${task.estimatedHours} h`}</p>
           <div className="node-flags">
-            {priority && <span className="priority-badge" title={`${priority.downstreamCount} unfinished downstream tasks`}>Priority #{priority.rank}</span>}
+            {priority && <span className="priority-badge" title={`Completing this ready task shortens the critical path by ${formatHours(priority.criticalPathReduction)} h.`}>Priority #{priority.rank}</span>}
             {critical && <span className="critical-badge">Critical path</span>}
           </div>
           <div className="node-footer">
             <span className="graph-node-status">{status}</span>
+            {!readOnly && <button className="node-follow nodrag nopan" type="button" aria-pressed={following} onClick={() => onToggleFollow(task.id)} title={following ? 'Stop following this task' : 'Follow this task'}>
+              {following ? <BellOff size={15} /> : <Bell size={15} />}{following ? 'Following' : 'Follow'}
+            </button>}
             <label className="node-complete nodrag nopan">
               <input type="checkbox" checked={task.completed} disabled={readOnly || (!task.completed && status === 'blocked')} onChange={() => onToggleComplete(task.id)} />
               Complete
@@ -117,6 +122,7 @@ export function layoutGraph(tasks, editingId = null, actions = {}, options = {})
       data: {
         task,
         status,
+        following: options.followedTaskIds?.has(task.id) || false,
         priority: priorityRanks.get(task.id),
         critical: criticalTaskIds.has(task.id),
         editing: task.id === editingId,
@@ -128,7 +134,7 @@ export function layoutGraph(tasks, editingId = null, actions = {}, options = {})
   return { nodes, edges };
 }
 
-function GraphCanvas({ tasks, readOnly = false, priorityRanks, criticalPath, showCriticalPath, arrangeRequest, onUpdateTask, onDeleteTask, onToggleComplete, onAddDependency, onRemoveDependencies, onMoveTask, onAutoArrange }) {
+function GraphCanvas({ tasks, readOnly = false, priorityRanks, criticalPath, showCriticalPath, followedTaskIds, arrangeRequest, onUpdateTask, onDeleteTask, onToggleComplete, onToggleFollow, onAddDependency, onRemoveDependencies, onMoveTask, onAutoArrange }) {
   const [editingId, setEditingId] = useState(null);
   const [phoneLayout, setPhoneLayout] = useState(() => window.matchMedia('(max-width: 760px)').matches);
   const pendingPositions = useRef(new Map());
@@ -141,8 +147,9 @@ function GraphCanvas({ tasks, readOnly = false, priorityRanks, criticalPath, sho
     onSave: (id, changes) => { onUpdateTask(id, changes); setEditingId(null); },
     onDelete: (id) => { onDeleteTask(id); setEditingId(null); },
     onToggleComplete,
+    onToggleFollow,
     readOnly,
-  }, { priorityRanks, criticalPath, showCriticalPath }), [tasks, editingId, readOnly, priorityRanks, criticalPath, showCriticalPath, onUpdateTask, onDeleteTask, onToggleComplete]);
+  }, { priorityRanks, criticalPath, showCriticalPath, followedTaskIds }), [tasks, editingId, readOnly, priorityRanks, criticalPath, showCriticalPath, followedTaskIds, onUpdateTask, onDeleteTask, onToggleComplete, onToggleFollow]);
   const [nodes, setNodes, onNodesChange] = useNodesState(layout.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(layout.edges);
   const { fitView } = useReactFlow();

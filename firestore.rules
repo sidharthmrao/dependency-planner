@@ -56,6 +56,21 @@ service cloud.firestore {
         allow create, update: if signedIn() && request.auth.uid == uid && existsAfter(memberPath(teamId, uid));
         allow delete: if signedIn() && (request.auth.uid == uid || isAdmin(teamId));
       }
+
+      match /taskFollows/{followId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['uid', 'teamId', 'plannerId', 'taskId', 'createdAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.teamId is string
+          && request.resource.data.plannerId is string
+          && request.resource.data.taskId is string
+          && isMember(request.resource.data.teamId)
+          && exists(/databases/$(database)/documents/teams/$(request.resource.data.teamId)/planners/$(request.resource.data.plannerId)/tasks/$(request.resource.data.taskId));
+        allow update: if false;
+        allow delete: if signedIn() && request.auth.uid == uid && resource.data.uid == uid;
+      }
     }
 
     match /teams/{teamId} {

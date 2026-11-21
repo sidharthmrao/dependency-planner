@@ -1,15 +1,19 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Pencil, Trash2 } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronDown, ChevronUp, Pencil, Trash2 } from 'lucide-react';
+import { getPriorityRanks } from '../graphMetrics.js';
 
 function statusFor(task, byId) {
   if (task.completed) return 'complete';
   return task.dependencyIds.some((id) => byId.has(id) && !byId.get(id).completed) ? 'blocked' : 'ready';
 }
 
-export default function TaskList({ tasks, readOnly, onEdit, onDelete, onToggle, onSetDependencies }) {
+const formatHours = (hours) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(hours);
+
+export default function TaskList({ tasks, readOnly, onEdit, onDelete, onToggle, onSetDependencies, followedTaskIds = new Set(), onToggleFollow }) {
   const [expanded, setExpanded] = useState(null);
   const [search, setSearch] = useState('');
   const byId = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
+  const priorities = useMemo(() => getPriorityRanks(tasks), [tasks]);
   const filtered = useMemo(() => tasks.filter((task) => `${task.title} ${task.description}`.toLowerCase().includes(search.toLowerCase())), [tasks, search]);
   const groups = ['ready', 'blocked', 'complete'].map((status) => ({
     status,
@@ -27,11 +31,20 @@ export default function TaskList({ tasks, readOnly, onEdit, onDelete, onToggle, 
           <h3>{group.status} <span>{group.tasks.length}</span></h3>
           {group.tasks.map((task) => {
             const isExpanded = expanded === task.id;
+            const priority = priorities.get(task.id);
             return (
               <article className="task-row" key={task.id}>
                 <button className="task-row-main" type="button" onClick={() => setExpanded(isExpanded ? null : task.id)} aria-expanded={isExpanded}>
                   <span className={`status-dot ${group.status}`} />
-                  <span className="task-row-copy"><strong>{task.title}</strong><small>{task.estimatedHours} h · {task.dependencyIds.length} prerequisite{task.dependencyIds.length === 1 ? '' : 's'}</small></span>
+                  <span className="task-row-copy">
+                    <span className="task-row-title">
+                      <strong>{task.title}</strong>
+                      {priority && <span className="priority-badge" aria-label={`Priority ${priority.rank}`} title={`Completing this ready task shortens the critical path by ${formatHours(priority.criticalPathReduction)} h.`}>
+                        Priority #{priority.rank}
+                      </span>}
+                    </span>
+                    <small>{task.estimatedHours} h · {task.dependencyIds.length} prerequisite{task.dependencyIds.length === 1 ? '' : 's'}</small>
+                  </span>
                   {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                 </button>
                 {isExpanded && (
@@ -53,6 +66,10 @@ export default function TaskList({ tasks, readOnly, onEdit, onDelete, onToggle, 
                     </label>
                     {!readOnly && (
                       <div className="task-row-actions">
+                        <button type="button" aria-pressed={followedTaskIds.has(task.id)} onClick={() => onToggleFollow(task.id)}>
+                          {followedTaskIds.has(task.id) ? <BellOff size={16} /> : <Bell size={16} />}
+                          {followedTaskIds.has(task.id) ? 'Unfollow' : 'Follow'}
+                        </button>
                         <button type="button" onClick={() => onToggle(task.id)}><Check size={16} />{task.completed ? 'Reopen' : 'Complete'}</button>
                         <button type="button" onClick={() => onEdit(task)}><Pencil size={16} />Edit</button>
                         <button className="danger-text" type="button" onClick={() => onDelete(task)}><Trash2 size={16} />Delete</button>

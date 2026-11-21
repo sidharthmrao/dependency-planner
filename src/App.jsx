@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
-  Archive, ArrowLeft, BookOpen, ChevronDown, CircleHelp, Download, ExternalLink,
+  Archive, ArrowLeft, Bell, BookOpen, ChevronDown, CircleHelp, Download, ExternalLink,
   FileCode2, FileImage, FolderKanban, LayoutDashboard, Link2, List, LogOut, Menu,
   Network, Plus, Save, Settings, Share2, ShieldCheck, Upload, Users, X,
 } from 'lucide-react';
@@ -96,11 +96,95 @@ function ProtectedShell() {
   return <AppShell workspace={{ teams, loading: teamsLoading, error, setError }} />;
 }
 
+function notificationStorageKey(uid) { return `dependency-planner-notifications-${uid}`; }
+
+function readNotifications(uid) {
+  try { return JSON.parse(localStorage.getItem(notificationStorageKey(uid)) || '[]'); }
+  catch { return []; }
+}
+
+function NotificationsBell() {
+  const { user } = useAuth();
+  const [notifications, setNotifications] = useState(() => readNotifications(user?.uid || 'demo-user'));
+  const [open, setOpen] = useState(false);
+  const previousStatuses = useRef(null);
+  const notificationsRef = useRef(notifications);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const storageKey = notificationStorageKey(user.uid);
+    const saved = readNotifications(user.uid);
+    notificationsRef.current = saved;
+    setNotifications(saved);
+    previousStatuses.current = null;
+
+    return repository.subscribeFollowedTaskStatuses(user.uid, (statuses) => {
+      const previous = previousStatuses.current;
+      const nextStatuses = new Map(statuses.map((task) => [task.id, task.status]));
+      previousStatuses.current = nextStatuses;
+      if (!previous) return;
+
+      const messages = { ready: 'Task became ready', blocked: 'Task became blocked', complete: 'Task completed' };
+      const additions = statuses.flatMap((task) => {
+        if (!previous.has(task.id) || previous.get(task.id) === task.status) return [];
+        return [{
+          id: crypto.randomUUID(),
+          teamId: task.teamId,
+          plannerId: task.plannerId,
+          taskId: task.taskId,
+          title: task.title,
+          message: messages[task.status],
+          createdAt: new Date().toISOString(),
+          read: false,
+        }];
+      });
+      if (!additions.length) return;
+      const updated = [...additions, ...notificationsRef.current].slice(0, 100);
+      notificationsRef.current = updated;
+      setNotifications(updated);
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+    });
+  }, [user?.uid]);
+
+  function toggleOpen() {
+    if (!open && notifications.some((notification) => !notification.read)) {
+      const read = notifications.map((notification) => ({ ...notification, read: true }));
+      notificationsRef.current = read;
+      setNotifications(read);
+      localStorage.setItem(notificationStorageKey(user.uid), JSON.stringify(read));
+    }
+    setOpen((value) => !value);
+  }
+
+  function clearNotifications() {
+    notificationsRef.current = [];
+    setNotifications([]);
+    localStorage.removeItem(notificationStorageKey(user.uid));
+  }
+
+  const unreadCount = notifications.filter((notification) => !notification.read).length;
+
+  return <div className="notification-wrap">
+    <button className="icon-button notification-button" type="button" aria-label={`Notifications${unreadCount ? `: ${unreadCount} unread` : ''}`} aria-expanded={open} onClick={toggleOpen}>
+      <Bell size={18} />
+      {unreadCount > 0 && <span className="notification-count">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+    </button>
+    {open && <section className="notification-popover" aria-label="Notifications">
+      <div className="notification-heading"><strong>Notifications</strong>{notifications.length > 0 && <button type="button" onClick={clearNotifications}>Clear</button>}</div>
+      {notifications.length ? <ul>{notifications.map((notification) => <li key={notification.id}>
+        <Link to={`/teams/${notification.teamId}/planners/${notification.plannerId}`} onClick={() => setOpen(false)}>
+          <strong>{notification.title}</strong><span>{notification.message}</span>
+        </Link>
+      </li>)}</ul> : <p className="notification-empty">Task status changes will appear here while this app is open.</p>}
+    </section>}
+  </div>;
+}
+
 function AppShell({ workspace }) {
   const { user, signOut, demoMode } = useAuth();
   const [mobileNav, setMobileNav] = useState(false);
   const location = useLocation();
-  return <WorkspaceContext.Provider value={workspace}><div className="workspace-shell"><header className="topbar"><Link to="/teams" className="brand"><span className="brand-mark small"><Network size={21} /></span><span>Dependency Planner</span></Link><nav className={mobileNav ? 'global-nav open' : 'global-nav'} aria-label="Global navigation"><Link className={location.pathname.startsWith('/teams') ? 'active' : ''} to="/teams" onClick={() => setMobileNav(false)}><LayoutDashboard size={17} />Teams</Link><Link className={location.pathname === '/help' ? 'active' : ''} to="/help" onClick={() => setMobileNav(false)}><CircleHelp size={17} />Help</Link></nav><div className="account-area">{demoMode && <span className="demo-badge">Demo mode</span>}<span className="avatar">{(user.displayName || user.email || 'U').slice(0, 1).toUpperCase()}</span><span className="account-name">{user.displayName || user.email}</span>{!demoMode && <button className="icon-button" type="button" onClick={signOut} title="Sign out"><LogOut size={18} /></button>}<button className="icon-button mobile-menu" type="button" onClick={() => setMobileNav((value) => !value)} aria-label="Toggle navigation"><Menu size={21} /></button></div></header><ErrorBanner message={workspace.error} onClose={() => workspace.setError('')} /><Outlet /></div></WorkspaceContext.Provider>;
+  return <WorkspaceContext.Provider value={workspace}><div className="workspace-shell"><header className="topbar"><Link to="/teams" className="brand"><span className="brand-mark small"><Network size={21} /></span><span>Dependency Planner</span></Link><nav className={mobileNav ? 'global-nav open' : 'global-nav'} aria-label="Global navigation"><Link className={location.pathname.startsWith('/teams') ? 'active' : ''} to="/teams" onClick={() => setMobileNav(false)}><LayoutDashboard size={17} />Teams</Link><Link className={location.pathname === '/help' ? 'active' : ''} to="/help" onClick={() => setMobileNav(false)}><CircleHelp size={17} />Help</Link></nav><div className="account-area">{demoMode && <span className="demo-badge">Demo mode</span>}<NotificationsBell /><span className="avatar">{(user.displayName || user.email || 'U').slice(0, 1).toUpperCase()}</span><span className="account-name">{user.displayName || user.email}</span>{!demoMode && <button className="icon-button" type="button" onClick={signOut} title="Sign out"><LogOut size={18} /></button>}<button className="icon-button mobile-menu" type="button" onClick={() => setMobileNav((value) => !value)} aria-label="Toggle navigation"><Menu size={21} /></button></div></header><ErrorBanner message={workspace.error} onClose={() => workspace.setError('')} /><Outlet /></div></WorkspaceContext.Provider>;
 }
 
 function TeamsIndex() {
@@ -171,6 +255,7 @@ function ExportMenu({ planner }) {
 function PlannerPage() {
   const { teamId, plannerId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { teams, setError } = useWorkspace();
   const team = teams.find((item) => item.id === teamId);
   const [planner, setPlanner] = useState(null);
@@ -182,7 +267,14 @@ function PlannerPage() {
   const [online, setOnline] = useState(navigator.onLine);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
+  const [followedTaskIds, setFollowedTaskIds] = useState(() => new Set());
   useEffect(() => repository.subscribePlanner(teamId, plannerId, (item) => { setPlanner(item); setLoading(false); }, (problem) => { setError(problem.message); setLoading(false); }), [teamId, plannerId, setError]);
+  useEffect(() => {
+    if (!user) return undefined;
+    return repository.subscribeTaskFollows(user.uid, teamId, plannerId, (follows) => {
+      setFollowedTaskIds(new Set(follows.map((follow) => follow.taskId)));
+    }, (problem) => setError(problem.message));
+  }, [user, teamId, plannerId, setError]);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener('online', update); window.addEventListener('offline', update);
@@ -201,6 +293,7 @@ function PlannerPage() {
     }
   }
   async function updateTask(id, changes) { const task = tasks.find((item) => item.id === id); await perform(() => repository.updateTask(teamId, plannerId, id, changes, task?.revision)); }
+  async function toggleTaskFollow(taskId) { await perform(() => repository.setTaskFollow(user.uid, teamId, plannerId, taskId, !followedTaskIds.has(taskId))); }
   async function moveTask(id, position, initialLayout) { return perform(() => initialLayout ? repository.updateTaskPositions(teamId, plannerId, initialLayout) : repository.updateTaskPosition(teamId, plannerId, id, position)); }
   async function autoArrange(positions) { return perform(() => repository.updateTaskPositions(teamId, plannerId, positions)); }
   async function deleteTask(task) { if (!window.confirm(`Delete “${task.title}” and remove its dependency links?`)) return; await perform(() => repository.deleteTask(teamId, plannerId, task.id)); }
@@ -221,7 +314,7 @@ function PlannerPage() {
     }
   }
   const status = online ? saveState : 'Offline';
-  return <main className="planner-page"><div className="planner-topline"><Link className="back-link" to={`/teams/${teamId}`}><ArrowLeft size={16} />{team?.name || 'Team'}</Link><span className={`save-state ${status.toLowerCase().replace(' ', '-')}`}><span />{status}</span></div><div className="planner-header"><div><div className="title-with-action"><h1>{planner.name}</h1><button className="icon-button" onClick={renamePlanner} title="Rename planner"><Settings size={17} /></button></div><p>{planner.description || 'Shared dependency plan'}</p></div><div className="heading-actions"><div className="view-switcher" aria-label="Planner view"><button className={view === 'graph' ? 'active' : ''} onClick={() => setView('graph')}><Network size={16} />Graph</button><button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')}><List size={16} />List</button></div><ExportMenu planner={planner} /><button className="button secondary" onClick={toggleArchive}><Archive size={17} />{planner.archived ? 'Restore' : 'Archive'}</button>{isAdmin && <button className="button secondary" onClick={createShare}><Share2 size={17} />Share</button>}<button className="button primary" onClick={() => { setEditingTask(null); setTaskDialog(true); }}><Plus size={17} />Add task</button></div></div><div className="planner-body">{tasks.length === 0 ? <div className="large-empty"><Network size={38} /><h2>Map the first task</h2><p>Add work, then connect prerequisites to make the path visible.</p><button className="button primary" onClick={() => setTaskDialog(true)}><Plus size={17} />Add task</button></div> : view === 'graph' ? <TaskGraph tasks={tasks} onUpdateTask={updateTask} onDeleteTask={(id) => deleteTask(tasks.find((item) => item.id === id))} onToggleComplete={(id) => updateTask(id, { completed: !tasks.find((item) => item.id === id).completed })} onAddDependency={(taskId, dependencyId) => changeDependency(taskId, dependencyId, 'add')} onRemoveDependencies={(edges) => Promise.all(edges.map((edge) => changeDependency(edge.target, edge.source, 'remove')))} onMoveTask={moveTask} onAutoArrange={autoArrange} /> : <TaskList tasks={tasks} onEdit={(task) => { setEditingTask(task); setTaskDialog(true); }} onDelete={deleteTask} onToggle={(id) => updateTask(id, { completed: !tasks.find((item) => item.id === id).completed })} onSetDependencies={setDependencies} />}</div><TaskForm open={taskDialog} task={editingTask} onClose={() => { setTaskDialog(false); setEditingTask(null); }} onSave={saveTask} /><Modal open={shareOpen} onClose={() => setShareOpen(false)} title="Share a view-only planner"><div className="share-panel"><p>Anyone with this unlisted link can view the planner. Only team members can edit.</p><div className="copy-field"><input readOnly value={shareUrl} /><button className="button primary" onClick={() => navigator.clipboard.writeText(shareUrl)}><Link2 size={16} />Copy</button></div><div className="share-footer"><button className="button danger-outline" onClick={revokeShare}>Revoke link</button><a className="button secondary" href={shareUrl} target="_blank" rel="noreferrer">Open view <ExternalLink size={15} /></a></div></div></Modal></main>;
+  return <main className="planner-page"><div className="planner-topline"><Link className="back-link" to={`/teams/${teamId}`}><ArrowLeft size={16} />{team?.name || 'Team'}</Link><span className={`save-state ${status.toLowerCase().replace(' ', '-')}`}><span />{status}</span></div><div className="planner-header"><div><div className="title-with-action"><h1>{planner.name}</h1><button className="icon-button" onClick={renamePlanner} title="Rename planner"><Settings size={17} /></button></div><p>{planner.description || 'Shared dependency plan'}</p></div><div className="heading-actions"><div className="view-switcher" aria-label="Planner view"><button className={view === 'graph' ? 'active' : ''} onClick={() => setView('graph')}><Network size={16} />Graph</button><button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')}><List size={16} />List</button></div><ExportMenu planner={planner} /><button className="button secondary" onClick={toggleArchive}><Archive size={17} />{planner.archived ? 'Restore' : 'Archive'}</button>{isAdmin && <button className="button secondary" onClick={createShare}><Share2 size={17} />Share</button>}<button className="button primary" onClick={() => { setEditingTask(null); setTaskDialog(true); }}><Plus size={17} />Add task</button></div></div><div className="planner-body">{tasks.length === 0 ? <div className="large-empty"><Network size={38} /><h2>Map the first task</h2><p>Add work, then connect prerequisites to make the path visible.</p><button className="button primary" onClick={() => setTaskDialog(true)}><Plus size={17} />Add task</button></div> : view === 'graph' ? <TaskGraph tasks={tasks} followedTaskIds={followedTaskIds} onToggleFollow={toggleTaskFollow} onUpdateTask={updateTask} onDeleteTask={(id) => deleteTask(tasks.find((item) => item.id === id))} onToggleComplete={(id) => updateTask(id, { completed: !tasks.find((item) => item.id === id).completed })} onAddDependency={(taskId, dependencyId) => changeDependency(taskId, dependencyId, 'add')} onRemoveDependencies={(edges) => Promise.all(edges.map((edge) => changeDependency(edge.target, edge.source, 'remove')))} onMoveTask={moveTask} onAutoArrange={autoArrange} /> : <TaskList tasks={tasks} followedTaskIds={followedTaskIds} onToggleFollow={toggleTaskFollow} onEdit={(task) => { setEditingTask(task); setTaskDialog(true); }} onDelete={deleteTask} onToggle={(id) => updateTask(id, { completed: !tasks.find((item) => item.id === id).completed })} onSetDependencies={setDependencies} />}</div><TaskForm open={taskDialog} task={editingTask} onClose={() => { setTaskDialog(false); setEditingTask(null); }} onSave={saveTask} /><Modal open={shareOpen} onClose={() => setShareOpen(false)} title="Share a view-only planner"><div className="share-panel"><p>Anyone with this unlisted link can view the planner. Only team members can edit.</p><div className="copy-field"><input readOnly value={shareUrl} /><button className="button primary" onClick={() => navigator.clipboard.writeText(shareUrl)}><Link2 size={16} />Copy</button></div><div className="share-footer"><button className="button danger-outline" onClick={revokeShare}>Revoke link</button><a className="button secondary" href={shareUrl} target="_blank" rel="noreferrer">Open view <ExternalLink size={15} /></a></div></div></Modal></main>;
 }
 
 function HelpPage() {
