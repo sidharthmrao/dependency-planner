@@ -11,25 +11,31 @@ const tasks = [
   { id: 'f', dependencyIds: [], completed: false, estimatedHours: 1 },
 ];
 
-test('ready tasks rank by unfinished downstream work', () => {
+test('ready tasks rank by critical path reduction', () => {
   const ranks = getPriorityRanks(tasks);
-  assert.deepEqual(ranks.get('a'), { rank: 1, downstreamCount: 4 });
-  assert.deepEqual(ranks.get('f'), { rank: 2, downstreamCount: 0 });
+  assert.deepEqual(ranks.get('a'), { rank: 1, criticalPathReduction: 2 });
+  assert.deepEqual(ranks.get('f'), { rank: 2, criticalPathReduction: 0 });
   assert.equal(ranks.has('b'), false);
 });
 
-test('equal priorities share a number without skipping the next number', () => {
+test('ready tasks with equal critical path reductions share a rank', () => {
   const tiedTasks = [
-    { id: 'a', dependencyIds: [], completed: false },
-    { id: 'b', dependencyIds: ['a'], completed: false },
-    { id: 'c', dependencyIds: [], completed: false },
-    { id: 'd', dependencyIds: ['c'], completed: false },
-    { id: 'e', dependencyIds: [], completed: false },
+    { id: 'a', dependencyIds: [], completed: false, estimatedHours: 2 },
+    { id: 'b', dependencyIds: ['a'], completed: false, estimatedHours: 4 },
+    { id: 'c', dependencyIds: [], completed: false, estimatedHours: 1 },
+    { id: 'e', dependencyIds: [], completed: false, estimatedHours: 1 },
   ];
   const ranks = getPriorityRanks(tiedTasks);
-  assert.equal(ranks.get('a').rank, 1);
-  assert.equal(ranks.get('c').rank, 1);
-  assert.equal(ranks.get('e').rank, 2);
+  assert.deepEqual(ranks.get('a'), { rank: 1, criticalPathReduction: 2 });
+  assert.deepEqual(ranks.get('c'), { rank: 2, criticalPathReduction: 0 });
+  assert.deepEqual(ranks.get('e'), { rank: 2, criticalPathReduction: 0 });
+});
+
+test('priority ranks are unavailable when remaining tasks lack estimates', () => {
+  const withoutEstimate = tasks.map((task) =>
+    task.id === 'f' ? { ...task, estimatedHours: null } : task,
+  );
+  assert.equal(getPriorityRanks(withoutEstimate).size, 0);
 });
 
 test('critical path includes the longest duration chain and its timing', () => {

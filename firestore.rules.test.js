@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 
 let environment;
 
@@ -76,4 +76,30 @@ test('external viewers cannot move public tasks', async () => {
   const db = environment.unauthenticatedContext().firestore();
   await assertFails(updateDoc(doc(db, 'publicPlannerShares/share-a/tasks/task_a'), { position: { x: 10, y: 10 } }));
   assert.ok(true);
+});
+
+test('a member can create, read, and delete their own task follow', async () => {
+  const db = environment.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
+  const follow = doc(db, 'users/alice/taskFollows/team-a_plan-a_task-a');
+  await assertSucceeds(setDoc(follow, {
+    uid: 'alice', teamId: 'team-a', plannerId: 'plan-a', taskId: 'task_a', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(follow));
+  await assertFails(updateDoc(follow, { taskId: 'another-task' }));
+  await assertSucceeds(deleteDoc(follow));
+});
+
+test('task follows reject spoofed users, nonmembers, and missing tasks', async () => {
+  const aliceDb = environment.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
+  const bobDb = environment.authenticatedContext('bob', { email: 'bob@example.com' }).firestore();
+  await assertFails(setDoc(doc(aliceDb, 'users/alice/taskFollows/spoofed'), {
+    uid: 'bob', teamId: 'team-a', plannerId: 'plan-a', taskId: 'task_a', createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(bobDb, 'users/bob/taskFollows/not-a-member'), {
+    uid: 'bob', teamId: 'team-a', plannerId: 'plan-a', taskId: 'task_a', createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(aliceDb, 'users/alice/taskFollows/missing-task'), {
+    uid: 'alice', teamId: 'team-a', plannerId: 'plan-a', taskId: 'missing', createdAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(bobDb, 'users/alice/taskFollows/team-a_plan-a_task-a')));
 });

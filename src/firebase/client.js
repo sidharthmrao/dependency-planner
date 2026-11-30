@@ -1,5 +1,5 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { connectAuthEmulator, getAuth, getRedirectResult, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from 'firebase/auth';
 import {
   connectFirestoreEmulator,
@@ -28,7 +28,7 @@ if (firebaseEnabled) {
   const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
   if (import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY) {
     initializeAppCheck(app, {
-      provider: new ReCaptchaV3Provider(import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY),
+      provider: new ReCaptchaEnterpriseProvider(import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY),
       isTokenAutoRefreshEnabled: true,
     });
   }
