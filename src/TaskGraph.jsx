@@ -15,6 +15,7 @@ import { Bell, BellOff } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
 import { wouldCreateCycle } from './tasks.js';
 import { getCriticalPath, getPriorityRanks } from './graphMetrics.js';
+import DeleteTaskButton from './graph/DeleteTaskButton.jsx';
 import {
   autoArrangePositions,
   BOARD_NODE_HEIGHT,
@@ -43,7 +44,7 @@ function TaskNode({ data }) {
   }
 
   return (
-    <div className={`graph-node ${status} ${critical ? 'critical' : ''} ${editing ? 'editing' : ''}`}>
+    <div className={`graph-node ${status} ${critical ? 'critical' : ''} ${editing ? 'editing' : ''} ${readOnly ? '' : 'editable'}`}>
       <Handle type="target" position={Position.Left} isConnectable={!readOnly} />
       {editing ? (
         <form className="node-editor nodrag nopan" onSubmit={save} onKeyDown={(event) => event.stopPropagation()}>
@@ -51,9 +52,7 @@ function TaskNode({ data }) {
           <label>Description<textarea name="description" defaultValue={task.description} rows="3" /></label>
           <label>Estimated hours<input name="estimatedHours" type="number" min="0.001" step="any" defaultValue={task.estimatedHours ?? ''} required /></label>
           <div className="node-actions">
-            <button type="button" className="danger" onClick={() => {
-              if (window.confirm(`Delete "${task.title}"? Its dependency links will also be removed.`)) onDelete(task.id);
-            }}>Delete</button>
+            <DeleteTaskButton task={task} onDelete={onDelete} />
             <span className="node-actions-right"><button type="button" className="secondary" onClick={onCancel}>Cancel</button><button type="submit">Save</button></span>
           </div>
         </form>
@@ -61,8 +60,13 @@ function TaskNode({ data }) {
         <>
           <div className="node-title-row">
             <strong className="graph-node-title" title={task.title}>{task.title}</strong>
-            {!readOnly && <button className="node-edit nodrag nopan" type="button" onClick={() => onEdit(task.id)}>Edit</button>}
           </div>
+          {!readOnly && (
+            <div className="node-card-actions nodrag nopan" onKeyDown={(event) => event.stopPropagation()}>
+              <button className="node-edit" type="button" onClick={() => onEdit(task.id)}>Edit</button>
+              <DeleteTaskButton task={task} onDelete={onDelete} />
+            </div>
+          )}
           <p className="graph-node-description" title={task.description || undefined}>{task.description || 'No description'}</p>
           <p className="graph-node-estimate">{task.estimatedHours == null ? 'No estimate' : `Estimate: ${task.estimatedHours} h`}</p>
           <div className="node-flags">
@@ -145,7 +149,7 @@ function GraphCanvas({ tasks, readOnly = false, priorityRanks, criticalPath, sho
     onEdit: setEditingId,
     onCancel: () => setEditingId(null),
     onSave: (id, changes) => { onUpdateTask(id, changes); setEditingId(null); },
-    onDelete: (id) => { onDeleteTask(id); setEditingId(null); },
+    onDelete: onDeleteTask,
     onToggleComplete,
     onToggleFollow,
     readOnly,

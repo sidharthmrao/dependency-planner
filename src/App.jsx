@@ -36,6 +36,65 @@ function Modal({ open, title, children, onClose }) {
   return <dialog ref={dialogRef} className="app-dialog" onCancel={onClose} onClose={onClose}><div className="dialog-title"><h2>{title}</h2><button type="button" onClick={onClose} aria-label="Close"><X size={20} /></button></div>{children}</dialog>;
 }
 
+function DeleteTaskDialog({ task, onDelete, onDismiss }) {
+  const dialogRef = useRef(null);
+  const cancelRef = useRef(null);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog.open) dialog.showModal();
+    cancelRef.current.focus();
+  }, []);
+
+  function dismiss(event) {
+    event.preventDefault();
+    if (deleting) return;
+    dialogRef.current.close();
+    onDismiss(false);
+  }
+
+  async function confirmDelete() {
+    if (deleting) return;
+    setDeleting(true);
+    setError('');
+    try {
+      await onDelete(task.id);
+    } catch (problem) {
+      setError(`Could not delete this task. ${problem.message || 'Try again.'}`);
+      setDeleting(false);
+      return;
+    }
+    if (!dialogRef.current) return;
+    dialogRef.current.close();
+    onDismiss(true);
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="app-dialog"
+      aria-labelledby="delete-task-title"
+      aria-describedby="delete-task-description"
+      onCancel={dismiss}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      <div className="dialog-title"><h2 id="delete-task-title">Delete task?</h2></div>
+      <div className="stack-form delete-task-dialog">
+        <p id="delete-task-description">Delete <strong>“{task.title}”</strong> and remove its dependency links?</p>
+        <ErrorBanner message={error} />
+        <div className="dialog-actions">
+          <button ref={cancelRef} type="button" className="button secondary" aria-disabled={deleting} onClick={dismiss}>Cancel</button>
+          <button type="button" className="button danger-outline" aria-disabled={deleting} onClick={confirmDelete}>
+            {deleting ? 'Deleting…' : 'Delete task'}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 function TeamForm({ open, onClose, onCreate }) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -263,6 +322,10 @@ function PlannerPage() {
   const [view, setView] = useState(() => window.matchMedia('(max-width: 760px)').matches ? 'list' : 'graph');
   const [taskDialog, setTaskDialog] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
+  const [deleteRequest, setDeleteRequest] = useState(null);
+  const [deleteAnnouncement, setDeleteAnnouncement] = useState('');
+  const plannerBodyRef = useRef(null);
+  const addTaskRef = useRef(null);
   const [saveState, setSaveState] = useState('Saved');
   const [online, setOnline] = useState(navigator.onLine);
   const [shareOpen, setShareOpen] = useState(false);
@@ -296,7 +359,36 @@ function PlannerPage() {
   async function toggleTaskFollow(taskId) { await perform(() => repository.setTaskFollow(user.uid, teamId, plannerId, taskId, !followedTaskIds.has(taskId))); }
   async function moveTask(id, position, initialLayout) { return perform(() => initialLayout ? repository.updateTaskPositions(teamId, plannerId, initialLayout) : repository.updateTaskPosition(teamId, plannerId, id, position)); }
   async function autoArrange(positions) { return perform(() => repository.updateTaskPositions(teamId, plannerId, positions)); }
-  async function deleteTask(task) { if (!window.confirm(`Delete “${task.title}” and remove its dependency links?`)) return; await perform(() => repository.deleteTask(teamId, plannerId, task.id)); }
+  function requestTaskDeletion(task, trigger) {
+    const buttons = [...plannerBodyRef.current.querySelectorAll('[data-delete-task-id]')];
+    const index = buttons.indexOf(trigger);
+    const neighbors = [buttons[index + 1], buttons[index - 1]].filter(Boolean);
+    setDeleteAnnouncement('');
+    setDeleteRequest({ task, trigger, neighborIds: neighbors.map((button) => button.dataset.deleteTaskId) });
+  }
+  async function deleteTask(taskId) {
+    setSaveState('Saving');
+    try {
+      await repository.deleteTask(teamId, plannerId, taskId);
+      setSaveState('Saved');
+    } catch (problem) {
+      setSaveState('Not saved');
+      throw problem;
+    }
+  }
+  function dismissTaskDeletion(deleted) {
+    const { task, trigger, neighborIds } = deleteRequest;
+    setDeleteRequest(null);
+    if (!deleted && trigger.isConnected) {
+      trigger.focus();
+      return;
+    }
+    if (deleted) setDeleteAnnouncement(`Deleted ${task.title}.`);
+    const otherButtons = [...plannerBodyRef.current.querySelectorAll('[data-delete-task-id]')]
+      .filter((button) => button.dataset.deleteTaskId !== task.id);
+    const nextButton = neighborIds.map((id) => otherButtons.find((button) => button.dataset.deleteTaskId === id)).find(Boolean);
+    (nextButton || otherButtons[0] || addTaskRef.current)?.focus();
+  }
   async function changeDependency(taskId, dependencyId, action, revision = planner.graphRevision) { return perform(() => repository.mutateDependency(teamId, plannerId, taskId, dependencyId, action, revision)); }
   async function setDependencies(taskId, nextIds) {
     const task = tasks.find((item) => item.id === taskId); let revision = planner.graphRevision;
@@ -314,7 +406,7 @@ function PlannerPage() {
     }
   }
   const status = online ? saveState : 'Offline';
-  return <main className="planner-page"><div className="planner-topline"><Link className="back-link" to={`/teams/${teamId}`}><ArrowLeft size={16} />{team?.name || 'Team'}</Link><span className={`save-state ${status.toLowerCase().replace(' ', '-')}`}><span />{status}</span></div><div className="planner-header"><div><div className="title-with-action"><h1>{planner.name}</h1><button className="icon-button" onClick={renamePlanner} title="Rename planner"><Settings size={17} /></button></div><p>{planner.description || 'Shared dependency plan'}</p></div><div className="heading-actions"><div className="view-switcher" aria-label="Planner view"><button className={view === 'graph' ? 'active' : ''} onClick={() => setView('graph')}><Network size={16} />Graph</button><button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')}><List size={16} />List</button></div><ExportMenu planner={planner} /><button className="button secondary" onClick={toggleArchive}><Archive size={17} />{planner.archived ? 'Restore' : 'Archive'}</button>{isAdmin && <button className="button secondary" onClick={createShare}><Share2 size={17} />Share</button>}<button className="button primary" onClick={() => { setEditingTask(null); setTaskDialog(true); }}><Plus size={17} />Add task</button></div></div><div className="planner-body">{tasks.length === 0 ? <div className="large-empty"><Network size={38} /><h2>Map the first task</h2><p>Add work, then connect prerequisites to make the path visible.</p><button className="button primary" onClick={() => setTaskDialog(true)}><Plus size={17} />Add task</button></div> : view === 'graph' ? <TaskGraph tasks={tasks} followedTaskIds={followedTaskIds} onToggleFollow={toggleTaskFollow} onUpdateTask={updateTask} onDeleteTask={(id) => deleteTask(tasks.find((item) => item.id === id))} onToggleComplete={(id) => updateTask(id, { completed: !tasks.find((item) => item.id === id).completed })} onAddDependency={(taskId, dependencyId) => changeDependency(taskId, dependencyId, 'add')} onRemoveDependencies={(edges) => Promise.all(edges.map((edge) => changeDependency(edge.target, edge.source, 'remove')))} onMoveTask={moveTask} onAutoArrange={autoArrange} /> : <TaskList tasks={tasks} followedTaskIds={followedTaskIds} onToggleFollow={toggleTaskFollow} onEdit={(task) => { setEditingTask(task); setTaskDialog(true); }} onDelete={deleteTask} onToggle={(id) => updateTask(id, { completed: !tasks.find((item) => item.id === id).completed })} onSetDependencies={setDependencies} />}</div><TaskForm open={taskDialog} task={editingTask} onClose={() => { setTaskDialog(false); setEditingTask(null); }} onSave={saveTask} /><Modal open={shareOpen} onClose={() => setShareOpen(false)} title="Share a view-only planner"><div className="share-panel"><p>Anyone with this unlisted link can view the planner. Only team members can edit.</p><div className="copy-field"><input readOnly value={shareUrl} /><button className="button primary" onClick={() => navigator.clipboard.writeText(shareUrl)}><Link2 size={16} />Copy</button></div><div className="share-footer"><button className="button danger-outline" onClick={revokeShare}>Revoke link</button><a className="button secondary" href={shareUrl} target="_blank" rel="noreferrer">Open view <ExternalLink size={15} /></a></div></div></Modal></main>;
+  return <main className="planner-page"><div className="planner-topline"><Link className="back-link" to={`/teams/${teamId}`}><ArrowLeft size={16} />{team?.name || 'Team'}</Link><span className={`save-state ${status.toLowerCase().replace(' ', '-')}`}><span />{status}</span></div><div className="planner-header"><div><div className="title-with-action"><h1>{planner.name}</h1><button className="icon-button" onClick={renamePlanner} title="Rename planner"><Settings size={17} /></button></div><p>{planner.description || 'Shared dependency plan'}</p></div><div className="heading-actions"><div className="view-switcher" aria-label="Planner view"><button className={view === 'graph' ? 'active' : ''} onClick={() => setView('graph')}><Network size={16} />Graph</button><button className={view === 'list' ? 'active' : ''} onClick={() => setView('list')}><List size={16} />List</button></div><ExportMenu planner={planner} /><button className="button secondary" onClick={toggleArchive}><Archive size={17} />{planner.archived ? 'Restore' : 'Archive'}</button>{isAdmin && <button className="button secondary" onClick={createShare}><Share2 size={17} />Share</button>}<button ref={addTaskRef} className="button primary" onClick={() => { setEditingTask(null); setTaskDialog(true); }}><Plus size={17} />Add task</button></div></div><div ref={plannerBodyRef} className="planner-body">{tasks.length === 0 ? <div className="large-empty"><Network size={38} /><h2>Map the first task</h2><p>Add work, then connect prerequisites to make the path visible.</p><button className="button primary" onClick={() => setTaskDialog(true)}><Plus size={17} />Add task</button></div> : view === 'graph' ? <TaskGraph tasks={tasks} followedTaskIds={followedTaskIds} onToggleFollow={toggleTaskFollow} onUpdateTask={updateTask} onDeleteTask={requestTaskDeletion} onToggleComplete={(id) => updateTask(id, { completed: !tasks.find((item) => item.id === id).completed })} onAddDependency={(taskId, dependencyId) => changeDependency(taskId, dependencyId, 'add')} onRemoveDependencies={(edges) => Promise.all(edges.map((edge) => changeDependency(edge.target, edge.source, 'remove')))} onMoveTask={moveTask} onAutoArrange={autoArrange} /> : <TaskList tasks={tasks} followedTaskIds={followedTaskIds} onToggleFollow={toggleTaskFollow} onEdit={(task) => { setEditingTask(task); setTaskDialog(true); }} onDelete={requestTaskDeletion} onToggle={(id) => updateTask(id, { completed: !tasks.find((item) => item.id === id).completed })} onSetDependencies={setDependencies} />}</div><p className="sr-only" role="status">{deleteAnnouncement}</p>{deleteRequest && <DeleteTaskDialog task={deleteRequest.task} onDelete={deleteTask} onDismiss={dismissTaskDeletion} />}<TaskForm open={taskDialog} task={editingTask} onClose={() => { setTaskDialog(false); setEditingTask(null); }} onSave={saveTask} /><Modal open={shareOpen} onClose={() => setShareOpen(false)} title="Share a view-only planner"><div className="share-panel"><p>Anyone with this unlisted link can view the planner. Only team members can edit.</p><div className="copy-field"><input readOnly value={shareUrl} /><button className="button primary" onClick={() => navigator.clipboard.writeText(shareUrl)}><Link2 size={16} />Copy</button></div><div className="share-footer"><button className="button danger-outline" onClick={revokeShare}>Revoke link</button><a className="button secondary" href={shareUrl} target="_blank" rel="noreferrer">Open view <ExternalLink size={15} /></a></div></div></Modal></main>;
 }
 
 function HelpPage() {

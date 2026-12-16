@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, BellOff, Check, ChevronDown, ChevronUp, Pencil, Trash2 } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { getPriorityRanks } from '../graphMetrics.js';
+import DeleteTaskButton from './DeleteTaskButton.jsx';
 
 function statusFor(task, byId) {
   if (task.completed) return 'complete';
@@ -34,19 +35,22 @@ export default function TaskList({ tasks, readOnly, onEdit, onDelete, onToggle, 
             const priority = priorities.get(task.id);
             return (
               <article className="task-row" key={task.id}>
-                <button className="task-row-main" type="button" onClick={() => setExpanded(isExpanded ? null : task.id)} aria-expanded={isExpanded}>
-                  <span className={`status-dot ${group.status}`} />
-                  <span className="task-row-copy">
-                    <span className="task-row-title">
-                      <strong>{task.title}</strong>
-                      {priority && <span className="priority-badge" aria-label={`Priority ${priority.rank}`} title={`Completing this ready task shortens the critical path by ${formatHours(priority.criticalPathReduction)} h.`}>
-                        Priority #{priority.rank}
-                      </span>}
+                <div className="task-row-header">
+                  <button className="task-row-main" type="button" onClick={() => setExpanded(isExpanded ? null : task.id)} aria-expanded={isExpanded}>
+                    <span className={`status-dot ${group.status}`} />
+                    <span className="task-row-copy">
+                      <span className="task-row-title">
+                        <strong>{task.title}</strong>
+                        {priority && <span className="priority-badge" aria-label={`Priority ${priority.rank}`} title={`Completing this ready task shortens the critical path by ${formatHours(priority.criticalPathReduction)} h.`}>
+                          Priority #{priority.rank}
+                        </span>}
+                      </span>
+                      <small>{task.estimatedHours} h · {task.dependencyIds.length} prerequisite{task.dependencyIds.length === 1 ? '' : 's'}</small>
                     </span>
-                    <small>{task.estimatedHours} h · {task.dependencyIds.length} prerequisite{task.dependencyIds.length === 1 ? '' : 's'}</small>
-                  </span>
-                  {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                </button>
+                    {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                  </button>
+                  {!readOnly && <DeleteTaskButton task={task} onDelete={onDelete} />}
+                </div>
                 {isExpanded && (
                   <div className="task-row-details">
                     <p>{task.description || 'No description.'}</p>
@@ -72,7 +76,6 @@ export default function TaskList({ tasks, readOnly, onEdit, onDelete, onToggle, 
                         </button>
                         <button type="button" onClick={() => onToggle(task.id)}><Check size={16} />{task.completed ? 'Reopen' : 'Complete'}</button>
                         <button type="button" onClick={() => onEdit(task)}><Pencil size={16} />Edit</button>
-                        <button className="danger-text" type="button" onClick={() => onDelete(task)}><Trash2 size={16} />Delete</button>
                       </div>
                     )}
                   </div>

@@ -35,6 +35,9 @@ h1, h2, h3 { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: -.02
 .button.secondary { color: #31414c; background: #fff; border-color: #ced6dc; }
 .button.secondary:hover, .button.secondary.active { border-color: #8ba1aa; background: #f3f7f7; }
 .button.danger-outline { color: var(--danger); border-color: #e4b7b7; background: #fff; }
+.button.task-delete-button:hover, .delete-task-dialog .danger-outline:hover { border-color: var(--danger); background: #fff3f3; }
+.task-delete-button.button { min-height: 44px; padding: 6px 10px; white-space: nowrap; }
+.task-delete-button:focus-visible, .delete-task-dialog button:focus-visible { outline-color: #236f62; }
 .icon-button { width: 38px; height: 38px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 9px; color: #52606d; background: transparent; }
 .icon-button:hover { background: #edf1f2; }
 .text-link { color: #236f62; font-weight: 650; text-decoration: none; }
@@ -169,14 +172,22 @@ h1, h2, h3 { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: -.02
 .graph-node.critical { border-color: #c77700; box-shadow: 0 0 0 3px #f5b94750, 0 3px 9px #1e2d4220; }
 .node-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-height: 42px; }
 .graph-node-title { min-width: 0; max-height: 42px; overflow: hidden; line-height: 1.3; overflow-wrap: anywhere; }
-.node-edit { border: 0; padding: 0; background: transparent; color: #287464; font-size: .78rem; }
+.graph-node.editable:not(.editing) { padding-block: 11px; }
+.graph-node.editable .node-title-row { min-height: 0; }
+.graph-node.editable .graph-node-title { max-height: 2.3em; line-height: 1.15; }
+.node-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; margin-top: 3px; }
+.node-card-actions .task-delete-button { font-size: .78rem; }
+.node-edit { min-width: 44px; min-height: 44px; border: 0; padding: 0; background: transparent; color: #287464; font-size: .78rem; }
 .graph-node-description { height: 52px; margin: 5px 0 8px; overflow: hidden; color: #4e5966; font-size: .82rem; line-height: 1.35; white-space: pre-wrap; }
 .graph-node-estimate { margin: 0 0 10px; color: #4e5966; font-size: .78rem; }
+.graph-node.editable .graph-node-description { height: 2.7em; margin: 4px 0; }
+.graph-node.editable .graph-node-estimate { margin-bottom: 3px; }
 .node-flags { display: flex; gap: 5px; min-height: 20px; }
 .priority-badge, .critical-badge { display: inline-block; border-radius: 10px; padding: 2px 6px; font-size: .68rem; font-weight: 650; }
 .priority-badge { color: #225b43; background: #e2f3e9; }
 .critical-badge { color: #885000; background: #fff0cc; }
 .node-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: auto; border-top: 1px solid #e5e9ee; padding-top: 9px; }
+.graph-node.editable .node-footer { padding-top: 5px; }
 .graph-node-status { color: var(--muted); font-size: .75rem; text-transform: capitalize; }
 .node-complete { display: flex; align-items: center; gap: 5px; font-size: .78rem; }
 .node-follow { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 2px 4px; background: transparent; color: #287464; font-size: .75rem; cursor: pointer; }
@@ -188,9 +199,9 @@ h1, h2, h3 { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: -.02
 .node-editor input, .node-editor textarea { width: 100%; border: 1px solid #b8c0c9; border-radius: 5px; padding: 6px; background: white; font-size: .84rem; }
 .node-actions, .node-actions-right { display: flex; gap: 7px; }
 .node-actions { justify-content: space-between; }
-.node-actions button { border: 0; border-radius: 6px; padding: 6px 10px; color: #fff; background: var(--navy); font-size: .78rem; }
+.node-actions-right button { border: 0; border-radius: 6px; padding: 6px 10px; color: #fff; background: var(--navy); font-size: .78rem; }
 .node-actions .secondary { color: #344054; background: #e9edf2; }
-.node-actions .danger { color: #9b2d2d; background: #fff0f0; }
+.node-actions .task-delete-button { font-size: .78rem; }
 
 .task-list-view { max-width: 900px; margin: 0 auto; }
 .search-field input { width: 100%; min-height: 44px; border: 1px solid #cdd6dc; border-radius: 9px; padding: 10px 13px; background: #fff; }
@@ -198,8 +209,12 @@ h1, h2, h3 { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: -.02
 .task-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; color: #4d5a66; font-size: .82rem; text-transform: uppercase; letter-spacing: .07em; }
 .task-group h3 span { border-radius: 99px; padding: 2px 7px; color: #64717c; background: #e9edef; font-size: .69rem; }
 .task-row { margin-bottom: 8px; border: 1px solid #dfe4e7; border-radius: 10px; background: #fff; overflow: hidden; }
-.task-row-main { width: 100%; min-height: 68px; display: flex; align-items: center; gap: 12px; border: 0; padding: 12px 15px; color: var(--ink); background: #fff; text-align: left; }
+.task-row-header { display: flex; align-items: center; }
+.task-row-header .task-delete-button { flex: none; margin-inline-end: 12px; }
+.task-row-main { min-width: 0; min-height: 68px; flex: 1; display: flex; align-items: center; gap: 12px; border: 0; padding: 12px 15px; color: var(--ink); background: #fff; text-align: left; }
 .task-row-main:hover { background: #fafcfc; }
+.task-row-main:focus-visible { outline-offset: -4px; }
+.task-row-main > svg { flex: none; }
 .status-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: #8d99a5; }
 .status-dot.ready { background: #45a079; }
 .status-dot.blocked { background: #d59b38; }
@@ -215,7 +230,6 @@ h1, h2, h3 { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: -.02
 .dependency-picker small { color: var(--muted); font-weight: 400; }
 .task-row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
 .task-row-actions button { min-height: 38px; display: flex; align-items: center; gap: 6px; border: 1px solid #d4dade; border-radius: 8px; padding: 7px 10px; background: #fff; }
-.task-row-actions .danger-text { color: var(--danger); }
 
 .app-dialog { width: min(510px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow: auto; border: 1px solid #d9e0e4; border-radius: 14px; padding: 0; color: var(--ink); background: #fff; box-shadow: 0 25px 70px #10252d40; }
 .app-dialog::backdrop { background: #10242c8a; backdrop-filter: blur(3px); }
@@ -223,6 +237,8 @@ h1, h2, h3 { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: -.02
 .dialog-title h2 { margin: 0; font-size: 1.2rem; }
 .dialog-title button { width: 35px; height: 35px; display: grid; place-items: center; border: 0; border-radius: 8px; color: #63707b; background: transparent; }
 .stack-form, .share-panel { display: flex; flex-direction: column; gap: 17px; padding: 22px; }
+.delete-task-dialog > p { margin: 0; overflow-wrap: anywhere; }
+.delete-task-dialog .button[aria-disabled="true"] { cursor: wait; opacity: .65; }
 .stack-form label { display: flex; flex-direction: column; gap: 7px; font-size: .84rem; font-weight: 700; }
 .stack-form input, .stack-form textarea, .copy-field input { width: 100%; border: 1px solid #c5cfd5; border-radius: 8px; padding: 10px 11px; background: #fff; font-weight: 400; }
 .stack-form textarea { resize: vertical; }
@@ -298,6 +314,8 @@ h1, h2, h3 { font-family: 'Manrope', system-ui, sans-serif; letter-spacing: -.02
   .critical-control { align-items: flex-start; margin-top: 10px; text-align: left; }
   .graph-canvas { height: 64vh; min-height: 430px; }
   .task-row-main { min-height: 72px; }
+  .task-row-title { flex-wrap: wrap; gap: 2px 8px; }
+  .task-row-copy strong { max-width: 100%; }
   .task-row-details { padding: 16px; }
   .copy-field, .share-footer { flex-direction: column; }
   .share-footer .button { width: 100%; }
